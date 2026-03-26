@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>🥤 APP PRO</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<style>
+body { margin:0; overflow:hidden; font-family:Arial; }
+
+/* UI */
+#menu{
+  position:absolute;
+  width:100%; height:100%;
+  background:linear-gradient(135deg,#ff00cc,#3333ff);
+  color:white;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  flex-direction:column;
+}
+
+#centerText{
+  position:absolute;
+  top:50%; left:50%;
+  transform:translate(-50%,-50%);
+  font-size:35px;
+  color:white;
+  display:none;
+}
+
+/* joystick */
+#joystick{
+  position:absolute;
+  bottom:20px;
+  left:20px;
+  width:120px;
+  height:120px;
+  background:rgba(255,255,255,0.2);
+  border-radius:50%;
+}
+
+#stick{
+  width:50px;
+  height:50px;
+  background:white;
+  border-radius:50%;
+  position:absolute;
+  left:35px;
+  top:35px;
+}
+
+/* botón acción */
+#actionBtn{
+  position:absolute;
+  bottom:30px;
+  right:30px;
+  width:80px;
+  height:80px;
+  background:rgba(255,255,255,0.3);
+  border-radius:50%;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  font-size:20px;
+  color:white;
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+  <h1>🥤 APP PRO</h1>
+  <button onclick="startGame()">JUGAR</button>
+</div>
+
+<div id="centerText"></div>
+
+<div id="joystick"><div id="stick"></div></div>
+<div id="actionBtn">OK</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+let scene,camera,renderer;
+let cups=[],ball;
+let turn=1,phase="place";
+
+let moveX=0, moveY=0;
+
+let stick=document.getElementById("stick");
+let joy=document.getElementById("joystick");
+
+init(); animate();
+
+function init(){
+  scene=new THREE.Scene();
+
+  camera=new THREE.PerspectiveCamera(60,innerWidth/innerHeight,0.1,100);
+  camera.position.set(0,6,8);
+
+  renderer=new THREE.WebGLRenderer({antialias:true});
+  renderer.setSize(innerWidth,innerHeight);
+  document.body.appendChild(renderer.domElement);
+
+  let light=new THREE.PointLight(0xffffff,2);
+  light.position.set(5,10,5);
+  scene.add(light);
+
+  let table=new THREE.Mesh(
+    new THREE.PlaneGeometry(10,10),
+    new THREE.MeshStandardMaterial({color:0x0a5f2c})
+  );
+  table.rotation.x=-Math.PI/2;
+  scene.add(table);
+
+  for(let i=0;i<3;i++){
+    let cup=new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5,0.6,1.2,32),
+      new THREE.MeshStandardMaterial({color:0x8B4513})
+    );
+    cup.position.set((i-1)*2,0.6,0);
+    scene.add(cup);
+    cups.push(cup);
+  }
+
+  ball=new THREE.Mesh(
+    new THREE.SphereGeometry(0.3,32,32),
+    new THREE.MeshStandardMaterial({color:0xff0000})
+  );
+  scene.add(ball);
+}
+
+function showText(t){
+  let el=document.getElementById("centerText");
+  el.textContent=t;
+  el.style.display="block";
+  setTimeout(()=>el.style.display="none",1000);
+}
+
+function startGame(){
+  document.getElementById("menu").style.display="none";
+  document.body.requestFullscreen?.();
+  nextTurn();
+}
+
+function nextTurn(){
+  phase="place";
+  showText("Jugador "+turn+" esconde");
+  ball.position.set(0,0.8,0);
+}
+
+function startGuess(){
+  phase="guess";
+  let other=(turn===1)?2:1;
+  showText("Jugador "+other+" adivina");
+  shuffle();
+}
+
+function shuffle(){
+  for(let i=0;i<15;i++){
+    let a=Math.floor(Math.random()*3);
+    let b=Math.floor(Math.random()*3);
+    let t=cups[a].position.x;
+    cups[a].position.x=cups[b].position.x;
+    cups[b].position.x=t;
+  }
+}
+
+/* JOYSTICK */
+joy.addEventListener("touchmove",(e)=>{
+  let rect=joy.getBoundingClientRect();
+  let x=e.touches[0].clientX-rect.left-60;
+  let y=e.touches[0].clientY-rect.top-60;
+
+  moveX=x/50;
+  moveY=y/50;
+
+  stick.style.left=(x+60-25)+"px";
+  stick.style.top=(y+60-25)+"px";
+});
+
+joy.addEventListener("touchend",()=>{
+  moveX=0; moveY=0;
+  stick.style.left="35px";
+  stick.style.top="35px";
+});
+
+/* BOTÓN */
+document.getElementById("actionBtn").addEventListener("touchstart",()=>{
+  if(phase==="place"){
+    let closest=cups.reduce((a,b)=>
+      Math.abs(b.position.x-ball.position.x)<Math.abs(a.position.x-ball.position.x)?b:a
+    );
+
+    ball.position.set(closest.position.x,0.8,0);
+    setTimeout(startGuess,1000);
+  }else{
+    // adivinar
+    let guess=cups.reduce((a,b)=>
+      Math.abs(b.position.x-camera.position.x)<Math.abs(a.position.x-camera.position.x)?b:a
+    );
+
+    if(Math.abs(guess.position.x-ball.position.x)<0.1){
+      showText("🎉 Ganó!");
+    }else{
+      showText("😢 Falló!");
+    }
+
+    turn=(turn===1)?2:1;
+    setTimeout(nextTurn,2000);
+  }
+});
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  camera.position.x += moveX*0.1;
+  camera.position.z += moveY*0.1;
+  camera.lookAt(0,0,0);
+
+  if(phase==="place"){
+    ball.position.x += moveX*0.1;
+    ball.position.z += moveY*0.1;
+  }
+
+  renderer.render(scene,camera);
+}
+</script>
+
+</body>
+</html>
